@@ -164,13 +164,22 @@ def test_each_state_pair_has_one_of_the_six_outcomes(
     assert vm.outcomes(np.array([real]), np.array([simulated]))[0] == expected
 
 
-def test_reach_by_direction_finds_the_farthest_burned_cell_each_way() -> None:
+def test_reach_by_direction_ends_at_the_edge_of_the_last_burned_cell() -> None:
     x = y = np.arange(-10, 11, dtype=float)
     burned = np.zeros((y.size, x.size), dtype=bool)
     burned[10, 10:18] = True
     reach = vm.reach_by_direction(burned, x, y, origin=(0.0, 0.0))
-    west_sector = int(270 / vm.DIRECTION_BIN_DEG)
-    assert (reach[west_sector], reach.sum()) == (7.0, 7.0)
+    just_north_and_south_of_east = [int(85 / vm.DIRECTION_BIN_DEG), int(90 / vm.DIRECTION_BIN_DEG)]
+    assert reach[just_north_and_south_of_east] == pytest.approx([7.5, 7.5], abs=0.1)
+
+
+def test_frame_turn_moves_the_reach_to_the_opposite_bearing() -> None:
+    x = y = np.arange(-10, 11, dtype=float)
+    burned = np.zeros((y.size, x.size), dtype=bool)
+    burned[10, 10:18] = True
+    reach = vm.reach_by_direction(burned, x, y, origin=(0.0, 0.0), frame_turn_deg=180.0)
+    just_north_of_west = int(270 / vm.DIRECTION_BIN_DEG)
+    assert reach[just_north_of_west] == pytest.approx(7.5, abs=0.1)
 
 
 def test_speed_difference_is_positive_where_the_simulator_spreads_farther() -> None:
@@ -181,7 +190,7 @@ def test_speed_difference_is_positive_where_the_simulator_spreads_farther() -> N
     difference = vm.speed_difference_by_direction(
         real, simulated, x, y, origin=(0.0, 0.0), time_s=2.0
     )
-    assert difference.max() == 2.0
+    assert difference.max() == pytest.approx(2.0)
 
 
 def test_real_arrival_is_interpolated_between_outlines() -> None:

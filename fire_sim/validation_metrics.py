@@ -9,7 +9,8 @@ Two kinds of score:
 * State scores keep three states per cell (-1 not burned, 0 burning, +1 burned) and count every
   real/simulated pair in a 3x3 confusion matrix, giving precision, detection and Dice per state.
   Each pair is also one of six outcomes (hit, miss, false alarm, leading, lagging, neither),
-  and the reach of both fires from the lighting line is compared direction by direction.
+  and the reach of both fires from a centre point is compared direction by direction: the
+  outline gap in meters, and the same divided by the time as a speed.
 * Timing scores compare when the head reaches 80 % of the mapped distance. They exist for all
   eight fires, because CSIRO's burn table gives the head position for each of them.
 
@@ -43,6 +44,9 @@ MAX_OUTLINE_END_X_M = 40.0
 # 9.5 m / 1.52 m/s = 6.2 s for F19 at 86 s. One value for both fires and all engines.
 BURNING_S = 5.0
 DIRECTION_BIN_DEG = 5.0
+RAY_SAMPLES_PER_CELL = 10
+# The engines' grids are the real plot turned half a turn, so their compass bearings are too.
+SIMULATION_FRAME_TURN_DEG = 180.0
 
 
 class CellState(IntEnum):
@@ -171,26 +175,59 @@ def outcome_counts(cell_outcomes: np.ndarray) -> dict[str, int]:
     return {outcome.name.lower(): int(counts[outcome]) for outcome in Outcome}
 
 
-def compass_bearings_deg(dx: np.ndarray, dy: np.ndarray) -> np.ndarray:
-    """Compass bearing of each offset; the simulation frame is the real plot turned half a turn."""
-    return (np.degrees(np.arctan2(dx, dy)) + 180.0) % 360.0
+def direction_bearings_deg() -> np.ndarray:
+    """Compass bearings, DIRECTION_BIN_DEG apart, that reach_by_direction looks along."""
+    return np.arange(0.0, 360.0, DIRECTION_BIN_DEG) + DIRECTION_BIN_DEG / 2
 
 
 def reach_by_direction(
-    burned: np.ndarray, x: np.ndarray, y: np.ndarray, origin: tuple[float, float]
+    burned: np.ndarray,
+    x: np.ndarray,
+    y: np.ndarray,
+    origin: tuple[float, float],
+    *,
+    frame_turn_deg: float = 0.0,
 ) -> np.ndarray:
-    """Farthest burned cell from origin (m) in each DIRECTION_BIN_DEG compass sector, 0 if none."""
-    xx, yy = np.meshgrid(x, y)
-    dx, dy = xx[burned] - origin[0], yy[burned] - origin[1]
-    sector = (compass_bearings_deg(dx, dy) // DIRECTION_BIN_DEG).astype(int)
-    reach = np.zeros(int(360 / DIRECTION_BIN_DEG))
-    np.maximum.at(reach, sector, np.hypot(dx, dy))
-    return reach
+    """Distance (m) from origin to the farthest burned point along a straight line on each
+    compass bearing (+y north, +x east, before the frame's turn), 0 if none.
+
+    A line rather than the farthest cell in a wedge: near the origin a 5 degree wedge is
+    narrower than a cell, so which cells fall in it would decide the reach, not the edge.
+    """
+    cell_x, cell_y = x[1] - x[0], y[1] - y[0]
+    step_m = min(cell_x, cell_y) / RAY_SAMPLES_PER_CELL
+    corners_x, corners_y = x[[0, -1]] - origin[0], y[[0, -1]] - origin[1]
+    longest_m = np.hypot(np.abs(corners_x).max(), np.abs(corners_y).max()) + step_m
+    distances = np.arange(0.0, longest_m, step_m)
+    grid_bearings = np.radians(direction_bearings_deg() - frame_turn_deg)
+    east = origin[0] + np.outer(np.sin(grid_bearings), distances)
+    north = origin[1] + np.outer(np.cos(grid_bearings), distances)
+    columns = np.floor((east - x[0]) / cell_x + 0.5).astype(int)
+    rows = np.floor((north - y[0]) / cell_y + 0.5).astype(int)
+    on_grid = (columns >= 0) & (columns < x.size) & (rows >= 0) & (rows < y.size)
+    on_fire = np.zeros(on_grid.shape, dtype=bool)
+    on_fire[on_grid] = burned[rows[on_grid], columns[on_grid]]
+    last_on_fire = distances.size - 1 - np.argmax(on_fire[:, ::-1], axis=1)
+    # The edge lies between the last sample on fire and the next one.
+    return np.where(on_fire.any(axis=1), distances[last_on_fire] + step_m / 2, 0.0)
 
 
-def direction_bearings_deg() -> np.ndarray:
-    """Centre of each compass sector that reach_by_direction uses."""
-    return np.arange(0.0, 360.0, DIRECTION_BIN_DEG) + DIRECTION_BIN_DEG / 2
+def outline_gap_by_direction(
+    real_burned: np.ndarray,
+    simulated_burned: np.ndarray,
+    x: np.ndarray,
+    y: np.ndarray,
+    *,
+    origin: tuple[float, float],
+    frame_turn_deg: float = 0.0,
+) -> np.ndarray:
+    """Simulated minus real reach (m) from origin in each compass sector: + the simulated edge
+    is past the real one that way (leading), - short of it (lagging)."""
+    simulated_reach = reach_by_direction(
+        simulated_burned, x, y, origin, frame_turn_deg=frame_turn_deg
+    )
+    real_reach = reach_by_direction(real_burned, x, y, origin, frame_turn_deg=frame_turn_deg)
+    return simulated_reach - real_reach
 
 
 def speed_difference_by_direction(
@@ -201,12 +238,15 @@ def speed_difference_by_direction(
     *,
     origin: tuple[float, float],
     time_s: float,
+    frame_turn_deg: float = 0.0,
 ) -> np.ndarray:
     """Simulated minus real average spread speed (m/s) from origin in each compass sector:
-    + the simulator is faster that way, - slower. A difference, not a ratio, so a direction
+    the outline gap by direction over the time. A difference, not a ratio, so a direction
     only one fire reached stays finite."""
-    simulated_reach = reach_by_direction(simulated_burned, x, y, origin)
-    return (simulated_reach - reach_by_direction(real_burned, x, y, origin)) / time_s
+    gap = outline_gap_by_direction(
+        real_burned, simulated_burned, x, y, origin=origin, frame_turn_deg=frame_turn_deg
+    )
+    return gap / time_s
 
 
 def signed_boundary_distance(predicted: np.ndarray, observed: np.ndarray, cell_m: float) -> float:

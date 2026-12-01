@@ -182,6 +182,7 @@ def run() -> None:
                 fire_run.y_m,
                 origin=origin,
                 time_s=time_s,
+                frame_turn_deg=vm.SIMULATION_FRAME_TURN_DEG,
             )
             differences[fire_run.engine] = difference
             directions += [
