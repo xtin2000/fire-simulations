@@ -8,7 +8,7 @@ Two kinds of score:
   fires NIST measured outlines for.
 * State scores keep three states per cell (-1 not burned, 0 burning, +1 burned) and count every
   real/simulated pair in a 3x3 confusion matrix, giving precision, detection and Dice per state.
-  Each pair is also a hit, miss (simulator behind), false alarm (simulator ahead) or neither,
+  Each pair is also one of six outcomes (hit, miss, false alarm, leading, lagging, neither),
   and the reach of both fires from the lighting line is compared direction by direction.
 * Timing scores compare when the head reaches 80 % of the mapped distance. They exist for all
   eight fires, because CSIRO's burn table gives the head position for each of them.
@@ -59,6 +59,8 @@ class Outcome(IntEnum):
     HIT = 1
     MISS = 2
     FALSE_ALARM = 3
+    LEADING = 4
+    LAGGING = 5
 
 
 @dataclass(frozen=True)
@@ -152,12 +154,15 @@ def mean_fire_dice(matrix: np.ndarray) -> float:
 
 
 def outcomes(real: np.ndarray, simulated: np.ndarray) -> np.ndarray:
-    """Each cell's Outcome. States are ordered by how far the fire has got, so a simulated
-    state above the real one is the simulator ahead (false alarm), below it behind (miss)."""
+    """Each cell's Outcome. Miss and false alarm are fire in one grid only; leading and lagging
+    are fire in both, with the simulation already burned out or still burning."""
     result = np.full(real.shape, Outcome.NEITHER, dtype=np.int8)
-    result[simulated > real] = Outcome.FALSE_ALARM
-    result[simulated < real] = Outcome.MISS
-    result[(simulated == real) & (real != CellState.NOT_BURNED)] = Outcome.HIT
+    real_fire, simulated_fire = real != CellState.NOT_BURNED, simulated != CellState.NOT_BURNED
+    result[real_fire & ~simulated_fire] = Outcome.MISS
+    result[~real_fire & simulated_fire] = Outcome.FALSE_ALARM
+    result[(real == CellState.BURNING) & (simulated == CellState.BURNED)] = Outcome.LEADING
+    result[(real == CellState.BURNED) & (simulated == CellState.BURNING)] = Outcome.LAGGING
+    result[real_fire & (simulated == real)] = Outcome.HIT
     return result
 
 

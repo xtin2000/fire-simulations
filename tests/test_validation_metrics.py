@@ -152,13 +152,13 @@ def test_real_burned_area_keeps_ground_inside_earlier_outlines() -> None:
         (-1, 1, vm.Outcome.FALSE_ALARM),
         (0, -1, vm.Outcome.MISS),
         (0, 0, vm.Outcome.HIT),
-        (0, 1, vm.Outcome.FALSE_ALARM),
+        (0, 1, vm.Outcome.LEADING),
         (1, -1, vm.Outcome.MISS),
-        (1, 0, vm.Outcome.MISS),
+        (1, 0, vm.Outcome.LAGGING),
         (1, 1, vm.Outcome.HIT),
     ],
 )
-def test_each_state_pair_has_the_agreed_outcome(
+def test_each_state_pair_has_one_of_the_six_outcomes(
     real: int, simulated: int, expected: vm.Outcome
 ) -> None:
     assert vm.outcomes(np.array([real]), np.array([simulated]))[0] == expected

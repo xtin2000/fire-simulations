@@ -6,9 +6,9 @@ arrival times are interpolated between NIST's measured outlines; a cell burns fo
 
 Outputs in runs/moment/:
   confusion.csv          3x3 counts per fire and engine (rows real, columns simulated)
-  scores.csv             outcome counts, precision, detection and Dice per state, fire Dice
+  scores.csv             six outcome counts, precision, detection and Dice per state, fire Dice
   directions.csv         simulated minus real spread speed from the lighting line, per bearing
-  <fire>_outcomes.png    map of hit, miss, false alarm and neither, one panel per engine
+  <fire>_outcomes.png    map of the six outcomes, one panel per engine
   <fire>_directions.png  the speed difference against compass bearing, one line per engine
 
 Command:
@@ -40,13 +40,26 @@ OUTCOME_COLOURS = {
     vm.Outcome.HIT: "#2a78d6",
     vm.Outcome.MISS: "#eb6834",
     vm.Outcome.FALSE_ALARM: "#1baf7a",
+    vm.Outcome.LEADING: "#9bd9bd",
+    vm.Outcome.LAGGING: "#f5b590",
 }
 OUTCOME_LABELS = {
     vm.Outcome.NEITHER: "neither",
     vm.Outcome.HIT: "hit",
-    vm.Outcome.MISS: "miss (simulator behind)",
-    vm.Outcome.FALSE_ALARM: "false alarm (simulator ahead)",
+    vm.Outcome.MISS: "miss (real fire only)",
+    vm.Outcome.FALSE_ALARM: "false alarm (simulation only)",
+    vm.Outcome.LEADING: "leading (simulation burned out first)",
+    vm.Outcome.LAGGING: "lagging (simulation still burning)",
 }
+# The legend fills column by column: simulation ahead on the top row, behind on the bottom.
+LEGEND_ORDER = (
+    vm.Outcome.HIT,
+    vm.Outcome.NEITHER,
+    vm.Outcome.LEADING,
+    vm.Outcome.LAGGING,
+    vm.Outcome.FALSE_ALARM,
+    vm.Outcome.MISS,
+)
 ENGINE_COLOURS = {
     engine_output.ELMFIRE: "#2a78d6",
     engine_output.WRF_SFIRE: "#eb6834",
@@ -92,7 +105,7 @@ def confusion_rows(fire: CsiroFire, run: FireRun, matrix: np.ndarray) -> list[di
 
 def plot_outcomes(fire: CsiroFire, maps: dict[str, tuple[FireRun, np.ndarray]]) -> None:
     colours = ListedColormap([OUTCOME_COLOURS[outcome] for outcome in vm.Outcome])
-    figure, axes = plt.subplots(1, len(maps), figsize=(5 * len(maps), 4.6), sharey=True)
+    figure, axes = plt.subplots(1, len(maps), figsize=(5 * len(maps), 5.2), sharey=True)
     for axis, (engine, (run, cell_outcomes)) in zip(np.atleast_1d(axes), maps.items(), strict=True):
         extent = (run.x_m[0], run.x_m[-1], run.y_m[0], run.y_m[-1])
         axis.imshow(
@@ -101,7 +114,7 @@ def plot_outcomes(fire: CsiroFire, maps: dict[str, tuple[FireRun, np.ndarray]]) 
             extent=extent,
             cmap=colours,
             vmin=0,
-            vmax=3,
+            vmax=len(vm.Outcome) - 1,
             interpolation="nearest",
         )
         axis.set_xlim(-5, fire.plot_length_m + 5)
@@ -111,11 +124,11 @@ def plot_outcomes(fire: CsiroFire, maps: dict[str, tuple[FireRun, np.ndarray]]) 
     np.atleast_1d(axes)[0].set_ylabel("y (m)")
     handles = [
         plt.Rectangle((0, 0), 1, 1, color=OUTCOME_COLOURS[outcome], label=OUTCOME_LABELS[outcome])
-        for outcome in (vm.Outcome.HIT, vm.Outcome.MISS, vm.Outcome.FALSE_ALARM, vm.Outcome.NEITHER)
+        for outcome in LEGEND_ORDER
     ]
-    figure.legend(handles=handles, loc="lower center", ncol=4, frameon=False)
+    figure.legend(handles=handles, loc="lower center", ncol=3, frameon=False)
     figure.suptitle(f"{fire.name} at {MOMENT_S[fire.name]:.0f} s", fontsize=13)
-    figure.tight_layout(rect=(0, 0.07, 1, 1))
+    figure.tight_layout(rect=(0, 0.12, 1, 0.95))
     figure.savefig(MOMENT_DIR / f"{fire.name}_outcomes.png", dpi=150)
     plt.close(figure)
 
