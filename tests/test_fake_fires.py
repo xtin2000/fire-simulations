@@ -40,3 +40,26 @@ def test_computed_gap_matches_the_exact_answer_within_a_tenth_of_a_cell(case: st
         simulated
     )
     assert np.abs(error).max() <= fake_fires.CELL_M / 10
+
+
+def test_compass_rays_pass_beside_the_thin_finger() -> None:
+    x = y = fake_fires.grid_centres()
+    gap = vm.outline_gap_by_direction(
+        fake_fires.burned_square(x, y, fake_fires.REAL),
+        fake_fires.burned_with_finger(x, y),
+        x,
+        y,
+        origin=fake_fires.CENTRE,
+        bearings_deg=np.arange(0.0, 360.0, 45.0),
+    )
+    assert not gap.any()
+
+
+def test_closest_point_worst_distance_catches_the_thin_finger() -> None:
+    x = y = fake_fires.grid_centres()
+    _, worst = vm.boundary_distances(
+        fake_fires.burned_with_finger(x, y),
+        fake_fires.burned_square(x, y, fake_fires.REAL),
+        fake_fires.CELL_M,
+    )
+    assert worst == pytest.approx(fake_fires.FINGER_LENGTH_M)

@@ -8,6 +8,9 @@ square, so the right outline gap in every direction can be worked out exactly be
   shifted    the same size moved 3 m east: + to the east, - to the west, 0 north and south
   too big    a 24 m square, 2 m past on every side: positive in every direction
 
+A thin finger, the real square plus a one-cell-wide tongue of fire, checks the closest-point
+distance: the tongue sits between the compass rays, so they miss it, and closest point must not.
+
 Outputs in runs/fake_fires/:
   gap_by_direction.png  the computed gap (line) over the exact answer (dashed), one panel per case
   summary.csv           per case: outline gap, signed gap, and the worst gap-by-direction error
@@ -49,6 +52,11 @@ CASES = {
 }
 
 
+# A 5 m tongue, one cell wide, out of the real square's north side, between the N and NE rays.
+FINGER_X_M = 4.5
+FINGER_LENGTH_M = 5.0
+
+
 def grid_centres() -> np.ndarray:
     """Cell centres (m) along each axis of the square fake plot."""
     return np.arange(-GRID_HALF_WIDTH_M, GRID_HALF_WIDTH_M, CELL_M) + CELL_M / 2
@@ -58,6 +66,14 @@ def burned_square(x: np.ndarray, y: np.ndarray, fire: FakeSquare) -> np.ndarray:
     xx, yy = np.meshgrid(x, y)
     inside_x = np.abs(xx - fire.centre[0]) < fire.half_side_m
     return inside_x & (np.abs(yy - fire.centre[1]) < fire.half_side_m)
+
+
+def burned_with_finger(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """The real square plus the thin finger: a simulation with one stray tongue of fire."""
+    xx, yy = np.meshgrid(x, y)
+    on_finger = np.abs(xx - FINGER_X_M) < CELL_M / 2
+    on_finger &= (yy > REAL.half_side_m) & (yy < REAL.half_side_m + FINGER_LENGTH_M)
+    return burned_square(x, y, REAL) | on_finger
 
 
 def exact_reach_m(bearings_deg: np.ndarray, fire: FakeSquare) -> np.ndarray:
