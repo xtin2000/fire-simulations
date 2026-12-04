@@ -10,7 +10,8 @@ Two kinds of score:
   real/simulated pair in a 3x3 confusion matrix, giving precision, detection and Dice per state.
   Each pair is also one of six outcomes (hit, miss, false alarm, leading, lagging, neither),
   and the reach of both fires from a centre point is compared direction by direction: the
-  outline gap in meters, and the same divided by the time as a speed.
+  outline gap in meters, and the same divided by the time as a speed. Beside the rays, the
+  closest-point distance between the two outlines catches what fits between two rays.
 * Timing scores compare when the head reaches 80 % of the mapped distance. They exist for all
   eight fires, because CSIRO's burn table gives the head position for each of them.
 
@@ -72,6 +73,21 @@ class StateScores:
     precision: float
     detection: float
     dice: float
+
+
+@dataclass(frozen=True)
+class EdgeGapScores:
+    """How far apart the two outlines are, measured two ways.
+
+    Rays from a centre point say which direction is off, but a narrow tongue of fire can fit
+    between two rays. Closest point checks every edge cell of both fires, so nothing slips
+    through, but it has no direction. Reporting both shows when something fell between the rays.
+    """
+
+    ray_gap_mean_m: float
+    ray_gap_worst_m: float
+    closest_point_mean_m: float
+    closest_point_worst_m: float
 
 
 @dataclass(frozen=True)
@@ -187,9 +203,11 @@ def reach_by_direction(
     origin: tuple[float, float],
     *,
     frame_turn_deg: float = 0.0,
+    bearings_deg: np.ndarray | None = None,
 ) -> np.ndarray:
     """Distance (m) from origin to the farthest burned point along a straight line on each
-    compass bearing (+y north, +x east, before the frame's turn), 0 if none.
+    compass bearing (+y north, +x east, before the frame's turn), 0 if none. The bearings are
+    direction_bearings_deg() unless given.
 
     A line rather than the farthest cell in a wedge: near the origin a 5 degree wedge is
     narrower than a cell, so which cells fall in it would decide the reach, not the edge.
@@ -199,7 +217,9 @@ def reach_by_direction(
     corners_x, corners_y = x[[0, -1]] - origin[0], y[[0, -1]] - origin[1]
     longest_m = np.hypot(np.abs(corners_x).max(), np.abs(corners_y).max()) + step_m
     distances = np.arange(0.0, longest_m, step_m)
-    grid_bearings = np.radians(direction_bearings_deg() - frame_turn_deg)
+    if bearings_deg is None:
+        bearings_deg = direction_bearings_deg()
+    grid_bearings = np.radians(np.asarray(bearings_deg) - frame_turn_deg)
     east = origin[0] + np.outer(np.sin(grid_bearings), distances)
     north = origin[1] + np.outer(np.cos(grid_bearings), distances)
     columns = np.floor((east - x[0]) / cell_x + 0.5).astype(int)
@@ -220,14 +240,47 @@ def outline_gap_by_direction(
     *,
     origin: tuple[float, float],
     frame_turn_deg: float = 0.0,
+    bearings_deg: np.ndarray | None = None,
 ) -> np.ndarray:
     """Simulated minus real reach (m) from origin in each compass sector: + the simulated edge
     is past the real one that way (leading), - short of it (lagging)."""
     simulated_reach = reach_by_direction(
-        simulated_burned, x, y, origin, frame_turn_deg=frame_turn_deg
+        simulated_burned, x, y, origin, frame_turn_deg=frame_turn_deg, bearings_deg=bearings_deg
     )
-    real_reach = reach_by_direction(real_burned, x, y, origin, frame_turn_deg=frame_turn_deg)
+    real_reach = reach_by_direction(
+        real_burned, x, y, origin, frame_turn_deg=frame_turn_deg, bearings_deg=bearings_deg
+    )
     return simulated_reach - real_reach
+
+
+def edge_gap_scores(
+    real_burned: np.ndarray,
+    simulated_burned: np.ndarray,
+    x: np.ndarray,
+    y: np.ndarray,
+    *,
+    origin: tuple[float, float],
+    cell_m: float,
+    frame_turn_deg: float = 0.0,
+) -> EdgeGapScores:
+    """The outline gap along the rays and the closest-point distance, side by side.
+
+    Ray scores are the mean and the largest size of the gap over all bearings. Closest point is
+    boundary_distances: each edge cell to the nearest edge cell of the other fire, both ways
+    round. If its worst is well above the worst ray gap, something narrow fell between rays.
+    """
+    gap = np.abs(
+        outline_gap_by_direction(
+            real_burned, simulated_burned, x, y, origin=origin, frame_turn_deg=frame_turn_deg
+        )
+    )
+    closest_mean, closest_worst = boundary_distances(simulated_burned, real_burned, cell_m)
+    return EdgeGapScores(
+        ray_gap_mean_m=float(gap.mean()),
+        ray_gap_worst_m=float(gap.max()),
+        closest_point_mean_m=closest_mean,
+        closest_point_worst_m=closest_worst,
+    )
 
 
 def speed_difference_by_direction(

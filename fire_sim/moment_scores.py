@@ -6,7 +6,9 @@ arrival times are interpolated between NIST's measured outlines; a cell burns fo
 
 Outputs in runs/moment/:
   confusion.csv          3x3 counts per fire and engine (rows real, columns simulated)
-  scores.csv             six outcome counts, precision, detection and Dice per state, fire Dice
+  scores.csv             six outcome counts, precision, detection and Dice per state, fire Dice,
+                         and how far apart the outlines are: mean and worst gap along the rays,
+                         mean and worst closest-point distance
   directions.csv         simulated minus real spread speed from the lighting line, per bearing
   <fire>_outcomes.png    map of the six outcomes, one panel per engine
   <fire>_directions.png  the speed difference against compass bearing, one line per engine
@@ -80,6 +82,11 @@ def real_states(fire: CsiroFire, run: FireRun, time_s: float) -> np.ndarray:
     return vm.cell_states(arrival, time_s, vm.BURNING_S)
 
 
+def ray_origin(fire: CsiroFire) -> tuple[float, float]:
+    """The lighting line's centre, where the rays for the outline gap start."""
+    return fire.lighting_x_m, fire.lighting_centre_y_m
+
+
 def off_plot_not_burned(states: np.ndarray, run: FireRun) -> np.ndarray:
     return np.where(run.on_plot(), states, vm.CellState.NOT_BURNED)
 
@@ -92,7 +99,16 @@ def score_row(fire: CsiroFire, run: FireRun, real: np.ndarray, simulated: np.nda
         scores = vm.state_scores(matrix, state)
         name = state.name.lower()
         row |= {f"{name}_{key}": value for key, value in scores.__dict__.items()}
-    return row | {"fire_dice": vm.mean_fire_dice(matrix)}
+    edge_gaps = vm.edge_gap_scores(
+        vm.fire_reached(real),
+        vm.fire_reached(simulated),
+        run.x_m,
+        run.y_m,
+        origin=ray_origin(fire),
+        cell_m=run.cell_m,
+        frame_turn_deg=vm.SIMULATION_FRAME_TURN_DEG,
+    )
+    return row | {"fire_dice": vm.mean_fire_dice(matrix)} | edge_gaps.__dict__
 
 
 def confusion_rows(fire: CsiroFire, run: FireRun, matrix: np.ndarray) -> list[dict]:
@@ -174,13 +190,12 @@ def run() -> None:
             scores.append(score_row(fire, fire_run, real, simulated))
             confusion += confusion_rows(fire, fire_run, vm.confusion_matrix(real, simulated))
             maps[fire_run.engine] = (fire_run, vm.outcomes(real, simulated))
-            origin = (fire.lighting_x_m, fire.lighting_centre_y_m)
             difference = vm.speed_difference_by_direction(
                 vm.fire_reached(real),
                 vm.fire_reached(simulated),
                 fire_run.x_m,
                 fire_run.y_m,
-                origin=origin,
+                origin=ray_origin(fire),
                 time_s=time_s,
                 frame_turn_deg=vm.SIMULATION_FRAME_TURN_DEG,
             )
