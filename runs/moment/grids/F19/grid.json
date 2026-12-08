@@ -1,0 +1,67 @@
+{
+  "fire": "F19",
+  "time_s": 86.0,
+  "cell_m": 1.0,
+  "shape_rows_cols": [
+    240,
+    240
+  ],
+  "origin_m": [
+    -20.0,
+    -120.0
+  ],
+  "x_centres_m": [
+    -19.5,
+    219.5
+  ],
+  "y_centres_m": [
+    -119.5,
+    119.5
+  ],
+  "layout": "array[row, col] is the cell centred at (x_centres_m[col], y_centres_m[row]); row 0 is the south edge, col 0 the west edge. origin_m is the grid's lower-left corner.",
+  "ignition_line": {
+    "start_m": [
+      -2.5,
+      -87.5
+    ],
+    "end_m": [
+      -2.5,
+      87.5
+    ],
+    "note": "Lit from the centre outward to both ends (Mell et al. 2007)."
+  },
+  "ray_origin_m": [
+    -2.5,
+    0.0
+  ],
+  "frame_turn_deg": 180.0,
+  "burning_s": 5.0,
+  "plot_m": {
+    "x": [
+      0.0,
+      200
+    ],
+    "y_half_width": 100
+  },
+  "states": {
+    "not_burned": -1,
+    "burning": 0,
+    "burned": 1
+  },
+  "off_plot": "Cells off the plot are set to not_burned in both arrays before scoring.",
+  "engines": {
+    "elmfire": {
+      "scores_csv_engine": "ELMFIRE",
+      "case": "F19_patchwork_field"
+    },
+    "wrf_sfire": {
+      "scores_csv_engine": "WRF-SFIRE",
+      "case": "F19_patchwork_field"
+    },
+    "fds_full_physics": {
+      "scores_csv_engine": "FDS full physics",
+      "case": "Case_F19_full_patchwork_field_1m"
+    }
+  },
+  "git_commit": "10abe53d92ddb8af9ea3a7444e2c027fce5796c2"
+}
