@@ -6,7 +6,8 @@ arrival times are interpolated between NIST's measured outlines; a cell burns fo
 
 Outputs in runs/moment/:
   confusion.csv          3x3 counts per fire and engine (rows real, columns simulated)
-  scores.csv             six outcome counts, precision, detection and Dice per state, fire Dice,
+  scores.csv             six outcome counts, hit share (hits over cells with fire in either
+                         grid), precision, detection and Dice per state, fire Dice,
                          and how far apart the outlines are: mean and worst gap along the rays,
                          mean and worst closest-point distance
   directions.csv         simulated minus real spread speed from the lighting line, per bearing
@@ -94,7 +95,8 @@ def off_plot_not_burned(states: np.ndarray, run: FireRun) -> np.ndarray:
 def score_row(fire: CsiroFire, run: FireRun, real: np.ndarray, simulated: np.ndarray) -> dict:
     matrix = vm.confusion_matrix(real, simulated)
     row = {"fire": fire.name, "engine": run.engine, "time_s": MOMENT_S[fire.name]}
-    row |= vm.outcome_counts(vm.outcomes(real, simulated))
+    counts = vm.outcome_counts(vm.outcomes(real, simulated))
+    row |= counts | {"hit_share": vm.hit_share(counts)}
     for state in vm.FIRE_STATES:
         scores = vm.state_scores(matrix, state)
         name = state.name.lower()

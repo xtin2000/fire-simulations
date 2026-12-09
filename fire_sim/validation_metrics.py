@@ -191,6 +191,13 @@ def outcome_counts(cell_outcomes: np.ndarray) -> dict[str, int]:
     return {outcome.name.lower(): int(counts[outcome]) for outcome in Outcome}
 
 
+def hit_share(counts: dict[str, int]) -> float:
+    """Hits over the active cells, those with fire in either grid (every outcome but neither).
+    Only an exact match counts, so leading and lagging cells pull it down; 0 if no cell has fire."""
+    active = sum(counts.values()) - counts["neither"]
+    return counts["hit"] / active if active else 0.0
+
+
 def direction_bearings_deg() -> np.ndarray:
     """Compass bearings, DIRECTION_BIN_DEG apart, that reach_by_direction looks along."""
     return np.arange(0.0, 360.0, DIRECTION_BIN_DEG) + DIRECTION_BIN_DEG / 2

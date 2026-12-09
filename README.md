@@ -158,7 +158,7 @@ simulator translates these into that simulator's input files:
 | `wrf_sfire_csiro.py` | WRF-SFIRE | writes WRF's idealised fire case (fuel map, namelists, one steady wind profile) for all eight fires, runs `ideal.exe` and `wrf.exe`, reads arrival times onto ELMFIRE's grid |
 | `engine_output.py` | (all three) | reads each engine's output into one `FireRun`: arrival time on a common 1 m grid, same orientation and units; side-by-side `summary` and `export` to `runs/unified/` |
 | `validation_metrics.py` | (scoring) | Dice, Jaccard, detection and false-alarm rates and outline distances against NIST's measured outlines (C064, F19); time to 80 % of the mapped distance for all eight fires |
-| `moment_scores.py` | (scoring) | C064 and F19 at one moment: 3x3 state confusion matrix, map of the six outcomes (hit, miss, false alarm, leading, lagging, neither), simulated minus real spread speed by compass bearing, and the outline gap along the rays beside the closest-point distance |
+| `moment_scores.py` | (scoring) | C064 and F19 at one moment: 3x3 state confusion matrix, map of the six outcomes (hit, miss, false alarm, leading, lagging, neither) and the hit share, simulated minus real spread speed by compass bearing, and the outline gap along the rays beside the closest-point distance |
 | `fake_fires.py` | (scoring) | Fake square fires with known answers that check the outline gap by direction before it is used on real fires, and a thin finger that the compass rays miss and closest point catches |
 
 Fire-head speed against CSIRO's burn table (real: C064 1.18 m/s, F19 1.85 m/s), measured

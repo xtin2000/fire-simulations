@@ -70,3 +70,36 @@ def test_rays_and_closest_point_side_by_side_on_the_shifted_fire() -> None:
     assert (scores.closest_point_mean_m, scores.closest_point_worst_m) == pytest.approx((0.5, 1.0))
     # Toward the south-west the ray crosses the 1 m shift on a slant, so its gap is 1.4 m long.
     assert scores.ray_gap_worst_m == pytest.approx(DIAGONAL_M, abs=0.02)
+
+
+def sheet_states(top_row: int, bottom_row: int, left_column: int, right_column: int) -> np.ndarray:
+    """The sheet's fires with their states: a one-cell burning ring around a burned inside."""
+    fire = sheet_square(top_row, bottom_row, left_column, right_column)
+    inside = sheet_square(top_row + 1, bottom_row - 1, left_column + 1, right_column - 1)
+    states = np.full(fire.shape, vm.CellState.NOT_BURNED, dtype=np.int8)
+    states[fire] = vm.CellState.BURNING
+    states[inside] = vm.CellState.BURNED
+    return states
+
+
+REAL_STATES = sheet_states(3, 9, 3, 9)
+# The five fires of the Dec 9 score cheat sheet: hits over cells with fire in either grid.
+CHEAT_SHEET_HIT_SHARE = {
+    "match": (sheet_states(3, 9, 3, 9), 49 / 49),
+    "too small": (sheet_states(4, 8, 4, 8), 9 / 49),
+    "east 1": (sheet_states(3, 9, 4, 10), 32 / 56),
+    "east 2": (sheet_states(3, 9, 5, 11), 25 / 63),
+    "east 2 + north 2": (sheet_states(1, 7, 5, 11), 11 / 73),
+}
+
+
+@pytest.mark.parametrize("test", list(CHEAT_SHEET_HIT_SHARE))
+def test_hit_share_matches_the_cheat_sheet(test: str) -> None:
+    simulated, expected = CHEAT_SHEET_HIT_SHARE[test]
+    counts = vm.outcome_counts(vm.outcomes(REAL_STATES, simulated))
+    assert vm.hit_share(counts) == pytest.approx(expected)
+
+
+def test_hit_share_is_zero_when_neither_grid_has_fire() -> None:
+    empty = np.full((SHEET_SIZE, SHEET_SIZE), vm.CellState.NOT_BURNED, dtype=np.int8)
+    assert vm.hit_share(vm.outcome_counts(vm.outcomes(empty, empty))) == 0.0
