@@ -8,7 +8,8 @@ Outputs in runs/moment/:
   confusion.csv          3x3 counts per fire and engine (rows real, columns simulated)
   scores.csv             six outcome counts, hit share (hits over cells with fire in either
                          grid), precision, detection and Dice per state, fire Dice,
-                         and how far apart the outlines are: mean and worst gap along the rays,
+                         and how far apart the outlines are: mean and worst lead and lag
+                         along the 72 rays with the number of rays that lead and lag,
                          mean and worst closest-point distance
   directions.csv         simulated minus real spread speed from the lighting line, per bearing
   <fire>_outcomes.png    map of the six outcomes, one panel per engine
@@ -152,7 +153,7 @@ def plot_outcomes(fire: CsiroFire, maps: dict[str, tuple[FireRun, np.ndarray]]) 
 
 
 def plot_directions(fire: CsiroFire, differences: dict[str, np.ndarray]) -> None:
-    bearings = vm.direction_bearings_deg()
+    bearings = vm.ray_bearings_deg()
     figure, axis = plt.subplots(figsize=(8, 4.2))
     axis.axhline(0, color="#52514e", linewidth=1)
     # The lighting line runs north-south through the origin, so near 180 and 360 deg the reach
@@ -204,7 +205,7 @@ def run() -> None:
             differences[fire_run.engine] = difference
             directions += [
                 {"fire": fire.name, "engine": fire_run.engine, "bearing_deg": b, "m_s": d}
-                for b, d in zip(vm.direction_bearings_deg(), difference, strict=True)
+                for b, d in zip(vm.ray_bearings_deg(), difference, strict=True)
             ]
         plot_outcomes(fire, maps)
         plot_directions(fire, differences)

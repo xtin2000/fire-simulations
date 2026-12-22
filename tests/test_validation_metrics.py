@@ -169,8 +169,17 @@ def test_reach_by_direction_ends_at_the_edge_of_the_last_burned_cell() -> None:
     burned = np.zeros((y.size, x.size), dtype=bool)
     burned[10, 10:18] = True
     reach = vm.reach_by_direction(burned, x, y, origin=(0.0, 0.0))
-    just_north_and_south_of_east = [int(85 / vm.DIRECTION_BIN_DEG), int(90 / vm.DIRECTION_BIN_DEG)]
-    assert reach[just_north_and_south_of_east] == pytest.approx([7.5, 7.5], abs=0.1)
+    due_east = round(90 * vm.RAY_COUNT / 360)
+    assert reach[due_east] == pytest.approx(7.5)
+
+
+def test_reach_by_direction_leaves_a_one_cell_strip_through_its_side() -> None:
+    x = y = np.arange(-10, 11, dtype=float)
+    burned = np.zeros((y.size, x.size), dtype=bool)
+    burned[10, 10:18] = True
+    reach = vm.reach_by_direction(burned, x, y, origin=(0.0, 0.0))
+    five_degrees_north_of_east = round(85 * vm.RAY_COUNT / 360)
+    assert reach[five_degrees_north_of_east] == pytest.approx(0.5 / np.sin(np.radians(5.0)))
 
 
 def test_frame_turn_moves_the_reach_to_the_opposite_bearing() -> None:
@@ -178,8 +187,8 @@ def test_frame_turn_moves_the_reach_to_the_opposite_bearing() -> None:
     burned = np.zeros((y.size, x.size), dtype=bool)
     burned[10, 10:18] = True
     reach = vm.reach_by_direction(burned, x, y, origin=(0.0, 0.0), frame_turn_deg=180.0)
-    just_north_of_west = int(270 / vm.DIRECTION_BIN_DEG)
-    assert reach[just_north_of_west] == pytest.approx(7.5, abs=0.1)
+    due_west = round(270 * vm.RAY_COUNT / 360)
+    assert reach[due_west] == pytest.approx(7.5)
 
 
 def test_speed_difference_is_positive_where_the_simulator_spreads_farther() -> None:

@@ -9,7 +9,7 @@ from fire_sim import validation_metrics as vm
 
 def gap_towards(case: str, bearing_deg: float) -> float:
     gap = fake_fires.computed_gap_by_direction(fake_fires.CASES[case])
-    return float(gap[int(bearing_deg // vm.DIRECTION_BIN_DEG)])
+    return float(gap[round(bearing_deg * vm.RAY_COUNT / 360)])
 
 
 def test_identical_fire_has_no_gap_in_any_direction() -> None:
@@ -50,7 +50,7 @@ def test_compass_rays_pass_beside_the_thin_finger() -> None:
         x,
         y,
         origin=fake_fires.CENTRE,
-        bearings_deg=np.arange(0.0, 360.0, 45.0),
+        ray_count=8,
     )
     assert not gap.any()
 

@@ -14,7 +14,7 @@ from fire_sim import validation_metrics as vm
 SHEET_SIZE = 11
 CELLS_M = np.arange(SHEET_SIZE) - SHEET_SIZE // 2.0
 IGNITION = (0.0, 0.0)
-COMPASS_DEG = np.arange(0.0, 360.0, 45.0)
+COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 DIAGONAL_M = np.sqrt(2.0)
 
 
@@ -51,10 +51,9 @@ SHEET_CLOSEST_POINT_M = {
 @pytest.mark.parametrize("test", list(SIMULATED))
 def test_rays_at_the_compass_points_match_the_sheet(test: str) -> None:
     gap = vm.outline_gap_by_direction(
-        REAL, SIMULATED[test], CELLS_M, CELLS_M, origin=IGNITION, bearings_deg=COMPASS_DEG
+        REAL, SIMULATED[test], CELLS_M, CELLS_M, origin=IGNITION, ray_count=len(COMPASS)
     )
-    # Rays are sampled every 0.1 m, so a diagonal reads 1.40 where the sheet has 1.41.
-    assert gap == pytest.approx(SHEET_GAPS_M[test], abs=0.02)
+    assert gap == pytest.approx(SHEET_GAPS_M[test])
 
 
 @pytest.mark.parametrize("test", list(SIMULATED))
@@ -68,8 +67,8 @@ def test_rays_and_closest_point_side_by_side_on_the_shifted_fire() -> None:
         REAL, SIMULATED["shifted east"], CELLS_M, CELLS_M, origin=IGNITION, cell_m=1.0
     )
     assert (scores.closest_point_mean_m, scores.closest_point_worst_m) == pytest.approx((0.5, 1.0))
-    # Toward the south-west the ray crosses the 1 m shift on a slant, so its gap is 1.4 m long.
-    assert scores.ray_gap_worst_m == pytest.approx(DIAGONAL_M, abs=0.02)
+    # Toward the south-west the ray crosses the 1 m shift on a slant, so its lag is 1.41 m long.
+    assert scores.lag_worst_m == pytest.approx(DIAGONAL_M)
 
 
 def sheet_states(top_row: int, bottom_row: int, left_column: int, right_column: int) -> np.ndarray:
@@ -103,3 +102,53 @@ def test_hit_share_matches_the_cheat_sheet(test: str) -> None:
 def test_hit_share_is_zero_when_neither_grid_has_fire() -> None:
     empty = np.full((SHEET_SIZE, SHEET_SIZE), vm.CellState.NOT_BURNED, dtype=np.int8)
     assert vm.hit_share(vm.outcome_counts(vm.outcomes(empty, empty))) == 0.0
+
+
+CORNER_M = 3.5 * DIAGONAL_M
+CHEAT_SHEET_FIRES = {
+    "match": sheet_square(3, 9, 3, 9),
+    "too small": sheet_square(4, 8, 4, 8),
+    "east 1": sheet_square(3, 9, 4, 10),
+    "east 2": sheet_square(3, 9, 5, 11),
+    "east 2 + north 2": sheet_square(1, 7, 5, 11),
+}
+# 72 rays: (average lead, worst lead, rays leading, average lag, worst lag, rays lagging), as in
+# the Dec 18 score deck.
+CHEAT_SHEET_LEAD_LAG = {
+    "match": (0.0, 0.0, 0, 0.0, 0.0, 0),
+    "too small": (0.0, 0.0, 0, 1.12, 1.41, 72),
+    "east 1": (1.06, 1.22, 17, 1.09, 1.41, 21),
+    "east 2": (1.94, 2.31, 17, 1.99, 2.83, 27),
+    "east 2 + north 2": (2.07, 2.83, 27, 2.09, 2.83, 45),
+}
+
+
+@pytest.mark.parametrize("ray_count", [8, 72])
+def test_diagonal_rays_leave_the_real_fire_at_its_corners(ray_count: int) -> None:
+    reach = vm.reach_by_direction(REAL, CELLS_M, CELLS_M, IGNITION, ray_count=ray_count)
+    bearings = vm.ray_bearings_deg(ray_count)
+    diagonals = np.isin(bearings, [45.0, 135.0, 225.0, 315.0])
+    assert reach[diagonals] == pytest.approx([CORNER_M] * 4)
+
+
+@pytest.mark.parametrize("ray_count", [4, 8, 72])
+def test_rays_along_the_axes_reach_the_real_fire_edge(ray_count: int) -> None:
+    reach = vm.reach_by_direction(REAL, CELLS_M, CELLS_M, IGNITION, ray_count=ray_count)
+    axes = np.isin(vm.ray_bearings_deg(ray_count), [0.0, 90.0, 180.0, 270.0])
+    assert reach[axes] == pytest.approx([3.5] * 4)
+
+
+def test_four_rays_point_north_east_south_and_west() -> None:
+    assert vm.ray_bearings_deg(4) == pytest.approx([0.0, 90.0, 180.0, 270.0])
+
+
+@pytest.mark.parametrize("test", list(CHEAT_SHEET_FIRES))
+def test_lead_and_lag_match_the_score_deck(test: str) -> None:
+    scores = vm.edge_gap_scores(
+        REAL, CHEAT_SHEET_FIRES[test], CELLS_M, CELLS_M, origin=IGNITION, cell_m=1.0
+    )
+    lead_mean, lead_worst, lead_rays, lag_mean, lag_worst, lag_rays = CHEAT_SHEET_LEAD_LAG[test]
+    assert (scores.lead_mean_m, scores.lead_worst_m, scores.lag_mean_m, scores.lag_worst_m) == (
+        pytest.approx((lead_mean, lead_worst, lag_mean, lag_worst), abs=0.005)
+    )
+    assert (scores.lead_rays, scores.lag_rays) == (lead_rays, lag_rays)

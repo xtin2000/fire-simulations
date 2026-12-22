@@ -91,7 +91,7 @@ def exact_reach_m(bearings_deg: np.ndarray, fire: FakeSquare) -> np.ndarray:
 
 
 def exact_gap_by_direction(simulated: FakeSquare) -> np.ndarray:
-    bearings = vm.direction_bearings_deg()
+    bearings = vm.ray_bearings_deg()
     return exact_reach_m(bearings, simulated) - exact_reach_m(bearings, REAL)
 
 
@@ -116,7 +116,7 @@ def summary_row(name: str, simulated: FakeSquare) -> dict:
 
 
 def plot_gaps() -> None:
-    bearings = vm.direction_bearings_deg()
+    bearings = vm.ray_bearings_deg()
     figure, axes = plt.subplots(1, len(CASES), figsize=(4 * len(CASES), 3.6), sharey=True)
     for axis, (name, simulated) in zip(axes, CASES.items(), strict=True):
         axis.axhline(0, color="#52514e", linewidth=1)
